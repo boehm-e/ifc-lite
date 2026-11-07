@@ -98,7 +98,8 @@ async function launch(id: string, commandId: string, label: string, keyboard = f
 function hint(key: keyof typeof en) {
   const status = document.querySelector('[data-hud-region="bottom-center"] [role="status"]');
   assert.ok(status, 'real host prompt mounts');
-  assert.equal(status.textContent, en[key]);
+  // #8947: the primary prompt stays exact; main #9201 adds a separate aiming hint below it.
+  assert.equal(status.firstElementChild?.textContent, en[key]);
 }
 function choose(bar: HTMLElement, groupLabel: string, label: string) {
   const group = [...bar.querySelectorAll('[role="radiogroup"]')]
