@@ -15,6 +15,7 @@
  */
 
 import {
+  mirrorElementsInStore, addClassificationInStore, assignClassificationInStore,
   copyBatchInStore, copyToStoreysInStore, arrayCopyTransforms, applyNewElementTop,
   editHostedElementInStore,
   addCurtainWallToStore,
@@ -80,6 +81,18 @@ export function createModellingStoreBackend(resolve: ModellingStoreModelResolver
   };
 
   return {
+    mirrorElements(modelId, ids, params) {
+      const model = resolve(modelId);
+      return mirrorElementsInStore(model.store, model.editor, ids, params).map(id => ref(model.modelId, id));
+    },
+    addClassification(modelId, params) {
+      const model = resolve(modelId);
+      return ref(model.modelId, addClassificationInStore(model.store, model.editor, params));
+    },
+    assignClassification(modelId, classificationId, objects) {
+      const model = resolve(modelId);
+      return ref(model.modelId, assignClassificationInStore(model.store, model.editor, classificationId, objects));
+    },
     ...createPhysicalStoreBackend(resolve),
     ...createStoreyStoreBackend(resolve),
     copyElements(modelId, expressIds, transforms) {
