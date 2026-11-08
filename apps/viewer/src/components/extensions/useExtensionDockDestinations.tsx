@@ -65,7 +65,7 @@ export function useExtensionDockDestinations() {
   });
   const availability = request?.check();
   const dialog = request ? <Dialog open onOpenChange={open => { if (!open) setRequest(null); }}>
-    <DialogContent className="flex max-h-[85dvh] w-[calc(100%-2rem)] flex-col overflow-auto"
+    <DialogContent viewportBounds="both" className="flex flex-col overflow-auto"
       onCloseAutoFocus={event => { event.preventDefault(); if (request.launcher?.isConnected) request.launcher.focus(); }}>
       <DialogTitle>{request.contribution.payload.title}</DialogTitle>
       <DialogDescription>{request.contribution.extensionId}</DialogDescription>
