@@ -6,7 +6,7 @@ import '@/test/setup-dom.js';
 import { afterEach, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { click, cleanup, mouseDown, press, render } from '@/test/render.js';
+import { click, cleanup, mouseDown, press, render, waitFor } from '@/test/render.js';
 import { resolve } from '@/i18n/registry';
 import { posthog } from '@/lib/analytics';
 import { setCollabEnabledOverride } from '@/lib/collab/config';
@@ -293,7 +293,7 @@ it('#5878 Author edit executes through a registered ribbon control; every kind i
   assert.equal(control('author:import-data').disabled, false, 'persistent CSV host is available');
 });
 
-it('#5878 Author dialog trigger opens once and records its registered command', () => {
+it('#5878 Author dialog trigger opens once and records its registered command', async () => {
   act(() => useViewerStore.setState({
     ribbonTab: 'author', ribbonCollapsed: false, ifcDataStore: fixtureDataStore(),
   }));
@@ -303,7 +303,8 @@ it('#5878 Author dialog trigger opens once and records its registered command', 
   assert.equal(trigger.disabled, false);
   const capture = mock.method(posthog, 'capture', () => undefined);
   click(trigger);
-  assert.ok(document.querySelector('[role="dialog"]'), 'the mounted Bulk Property Editor opens');
+  await waitFor(() => !!document.querySelector('button[aria-label="Target source"]'), 'real Bulk Property Editor body loads');
+  assert.equal(document.querySelectorAll('[role="dialog"]').length, 1, 'one canonical author dialog opens');
   assert.deepEqual(capture.mock.calls.filter((call) => call.arguments[0] === 'command_executed')
     .map((call) => call.arguments), [
     ['command_executed', { command_id: 'author:bulk-properties', surface: 'ribbon' }],
