@@ -71,11 +71,14 @@ test('#8947 copy and paste-in-place use real clipboard and one undoable copy', (
     .filter(entity => entity.type.toUpperCase() === 'IFCCOLUMN'
       && !useViewerStore.getState().mutationViews.get(MODEL_ID)!.isDeleted(entity.expressId))
     .map(entity => entity.expressId);
-  assert.equal(columns().length, 2, 'the copied column is a live IFC product');
+  const copiedColumns = columns();
+  assert.equal(copiedColumns.length, 2, 'the copied column is a live IFC product');
   assert.notEqual(after.selectedEntityId, source);
   after.undo(MODEL_ID);
   assert.deepEqual(columns(), [source], 'one undo removes the copied product and preserves its source');
   assert.equal(useViewerStore.getState().undoStacks.get(MODEL_ID)?.length, before);
+  useViewerStore.getState().redo(MODEL_ID);
+  assert.deepEqual(columns(), copiedColumns, 'one redo restores the same copied IFC product');
 });
 
 test('#8947 paste launches the cursor command; storey steps stop at bounds and exit cancels', () => {
