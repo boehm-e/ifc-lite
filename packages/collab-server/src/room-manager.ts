@@ -19,7 +19,6 @@ import * as syncProtocol from 'y-protocols/sync';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
 import * as Y from 'yjs';
-import type { WebSocket } from 'ws';
 import type { Persistence } from './persistence.js';
 import type { Principal } from './auth.js';
 import { canWrite } from './auth.js';
@@ -32,6 +31,7 @@ import {
   type AuditSink,
 } from './audit-log.js';
 import { createRateLimiter, type RateLimitOptions } from './rate-limit.js';
+import { safeSend } from './safe-send.js';
 
 const MESSAGE_SYNC = 0;
 const MESSAGE_AWARENESS = 1;
@@ -509,6 +509,7 @@ export class RoomManager {
   private readonly options: RoomManagerOptions;
   private idleTimer: ReturnType<typeof setInterval> | null = null;
   private counters: RoomCounters = {};
+  private closed = false; // set by unloadAll(); see getOrCreate
 
   constructor(options: RoomManagerOptions) {
     this.options = options;
@@ -524,6 +525,8 @@ export class RoomManager {
   }
 
   async getOrCreate(roomId: string): Promise<Room> {
+    // A join still in setup at shutdown must not load a room unloadAll() missed.
+    if (this.closed) throw new Error('@ifc-lite/collab-server: room manager is shut down');
     let pending = this.rooms.get(roomId);
     if (pending) {
       this.lastActiveAt.set(roomId, Date.now());
@@ -638,6 +641,7 @@ export class RoomManager {
   }
 
   async unloadAll(): Promise<void> {
+    this.closed = true;
     if (this.idleTimer) clearInterval(this.idleTimer);
     this.idleTimer = null;
     await Promise.all(Array.from(this.rooms.keys()).map((id) => this.unload(id)));
@@ -678,14 +682,5 @@ export class RoomManager {
   /** Across every loaded room; see principal-expiry.ts. Timer: server.ts. */
   sweepExpiredPrincipals(now: number = Date.now()): Promise<number> {
     return sweepExpiredAcrossRooms(this.rooms.values(), now);
-  }
-}
-
-function safeSend(ws: WebSocket, data: Uint8Array): void {
-  try {
-    if (ws.readyState === ws.OPEN) ws.send(data);
-  } catch (err) {
-    // eslint-disable-next-line no-console
-    console.error('[collab-server] ws send error:', err);
   }
 }
