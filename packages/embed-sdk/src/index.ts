@@ -88,7 +88,15 @@ export class IFCLiteEmbed {
   /** Create an embed viewer instance. Returns a promise that resolves after the handshake. */
   static async create(opts: EmbedOptions): Promise<IFCLiteEmbed> {
     const instance = new IFCLiteEmbed(opts);
-    await instance.readyPromise;
+    try {
+      await instance.readyPromise;
+    } catch (err) {
+      // The caller never receives a rejected instance, so it can never call
+      // destroy() itself: tear down the iframe and the window listener here so
+      // a late READY cannot pull the token into a frame the host gave up on.
+      instance.destroy();
+      throw err;
+    }
     return instance;
   }
 
@@ -121,9 +129,15 @@ export class IFCLiteEmbed {
     // Handshake: READY -> INIT -> INIT_ACK
     const handshakeTimeout = opts.timeout ?? 15_000;
     this.readyPromise = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Embed viewer handshake timed out')), handshakeTimeout);
+      const timer = setTimeout(() => {
+        // Destroy before rejecting so nothing can observe a half-failed
+        // instance: from here on a late READY/INIT_ACK is inert.
+        this.destroy();
+        reject(new Error('Embed viewer handshake timed out'));
+      }, handshakeTimeout);
 
       const waitForReady = (msg: EmbedMessageEnvelope) => {
+        if (this.destroyed) return;
         if (msg.type === 'READY') {
           // Send INIT
           this.send({ type: 'INIT', data: { token: opts.token } });
@@ -276,6 +290,7 @@ export class IFCLiteEmbed {
 
   /** Destroy the embed viewer and clean up resources */
   destroy() {
+    if (this.destroyed) return;
     this.destroyed = true;
     window.removeEventListener('message', this.onMessage);
     for (const p of this.pending.values()) {
