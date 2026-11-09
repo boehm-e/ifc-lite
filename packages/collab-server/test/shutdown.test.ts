@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * `stop()` must finish while peers are still connected (PR #PRNUM).
+ * `stop()` must finish while peers are still connected (PR #9486).
  *
  * The WebSocketServer runs in `noServer` mode. In ws@8 its `close(cb)` neither
  * terminates clients nor calls back until every client has gone, and peers
@@ -45,8 +45,8 @@ function within<T>(p: Promise<T>, ms: number): Promise<T | 'timed-out'> {
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }
 
-describe('collab server shutdown with live peers (PR #PRNUM)', () => {
-  it('PR #PRNUM: stop() resolves with a peer attached, closes it, and runs the final compaction', async () => {
+describe('collab server shutdown with live peers (PR #9486)', () => {
+  it('PR #9486: stop() resolves with a peer attached, closes it, and runs the final compaction', async () => {
     const persistence = new RecordingPersistence();
     const handle = await startCollabServer({ port: 0, host: '127.0.0.1', persistence });
     const peer = await attachPeer(handle.url, 'live-room');
@@ -61,7 +61,7 @@ describe('collab server shutdown with live peers (PR #PRNUM)', () => {
     }
   });
 
-  it('PR #PRNUM: stop() is idempotent: concurrent and repeated calls resolve and compact once', async () => {
+  it('PR #9486: stop() is idempotent: concurrent and repeated calls resolve and compact once', async () => {
     const persistence = new RecordingPersistence();
     const handle = await startCollabServer({ port: 0, host: '127.0.0.1', persistence });
     const peer = await attachPeer(handle.url, 'twice');
@@ -75,7 +75,7 @@ describe('collab server shutdown with live peers (PR #PRNUM)', () => {
     }
   });
 
-  it('PR #PRNUM: a peer upgrading after stop() began is refused, not registered into a dead room', async () => {
+  it('PR #9486: a peer upgrading after stop() began is refused, not registered into a dead room', async () => {
     const persistence = new RecordingPersistence();
     const handle = await startCollabServer({ port: 0, host: '127.0.0.1', persistence });
     const peer = await attachPeer(handle.url, 'r');

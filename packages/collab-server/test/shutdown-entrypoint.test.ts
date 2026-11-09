@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 /**
- * SIGTERM to the shipped entrypoint with a peer still connected (PR #PRNUM).
+ * SIGTERM to the shipped entrypoint with a peer still connected (PR #9486).
  *
  * bin.ts runs `handle.stop()` and only then `accessControl.flush()` and
  * `process.exit(0)`. When `stop()` hung on a live peer, the process never
@@ -71,8 +71,8 @@ async function mint(base: string, roomId: string): Promise<string> {
   return ((await res.json()) as { token: string }).token;
 }
 
-describe('entrypoint SIGTERM with a live peer (PR #PRNUM)', () => {
-  it('PR #PRNUM: exits 0 promptly, compacts the room and flushes the latest claim', async () => {
+describe('entrypoint SIGTERM with a live peer (PR #9486)', () => {
+  it('PR #9486: exits 0 promptly, compacts the room and flushes the latest claim', async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'collab-sigterm-'));
     // Hermetic: no ambient COLLAB_* setting may change what this asserts.
     const env: NodeJS.ProcessEnv = Object.fromEntries(
