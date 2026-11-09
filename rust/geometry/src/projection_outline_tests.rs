@@ -221,3 +221,26 @@ fn over_budget_is_reported_as_over_budget_not_as_empty() {
     let out = mesh_outline_2d(&pos, at_cap, ProjectionAxis::Y, false).expect("at cap");
     assert_eq!(bbox_2d(&out.contours), (0.0, 0.0, 1.0, 1.0));
 }
+
+
+#[test]
+fn footprint_solver_threshold_preserves_area_and_boundary() {
+    let positions = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0];
+    for count in [4096, 4098] {
+        let indices: Vec<u32> = (0..count)
+            .flat_map(|i| if i % 2 == 0 { [0, 1, 2] } else { [3, 2, 0] })
+            .collect();
+        let outline = mesh_outline_2d(&positions, &indices, ProjectionAxis::Y, false)
+            .expect("square footprint");
+        assert_eq!(outline.contours.len(), 1);
+        let ring = &outline.contours[0];
+        assert_eq!(ring.len(), 4);
+        let double_area: f32 = ring.iter().zip(ring.iter().cycle().skip(1))
+            .take(ring.len()).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum();
+        assert_eq!(double_area.abs(), 2.0);
+        for point in ring {
+            assert!(point[0] == 0.0 || point[0] == 1.0);
+            assert!(point[1] == 0.0 || point[1] == 1.0);
+        }
+    }
+}
