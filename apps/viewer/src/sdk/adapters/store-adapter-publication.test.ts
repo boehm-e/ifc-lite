@@ -8,9 +8,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { IfcParser } from '@ifc-lite/parser';
 import { MutablePropertyView, StoreEditor } from '@ifc-lite/mutations';
-import { createCollabSession, createEntity, deleteEntity, setAttribute, setPropertyValue, getPropertyValue, deletePropertyValue } from '@ifc-lite/collab';
+import { createCollabSession, createEntity, deleteEntity, setAttribute, setPropertyValue } from '@ifc-lite/collab';
 import { useViewerStore } from '@/store';
-import { bindRoomPropertyApi } from '@/lib/collab/room-property-api';
 import { fixtureModel, fixtureModels } from '@/test/store-fixture';
 import { registerStoreSlot, registerEntityPath, unregisterEntityPath, pathForGuid, pathForEntity } from '@/lib/collab/entity-paths';
 import { parseIfcxViewerModel } from '@/hooks/ingest/viewerModelIngest';
@@ -96,21 +95,27 @@ it('ordinary creation records only its appended journal rows as existing authori
 });
 
 async function roofRoom() {
-  bindRoomPropertyApi({ getPropertyValue, setPropertyValue, deletePropertyValue });
   const { data, view, adapter } = await seed();
   const session = await createCollabSession({ roomId: 'roof-publication', user: { id: 'test', name: 'Test' }, provider: 'memory' });
   const slot = { slotId: 'm0', pathPrefix: '/m0' };
   registerStoreSlot(data, slot);
   useViewerStore.setState({ collabRoomId: session.roomId, collabSession: session, collabRoomModels: new Map([[MODEL, slot]]),
     mirrorEntityCreate: (_model, id, type, guid) => {
-      assert.ok(guid);
-      const path = pathForGuid(data, guid);
+      // Undo restores geometry records without IFC GlobalIds through their
+      // existing room paths, just as the production mirror does.
+      const path = pathForEntity(data, id) ?? (guid ? pathForGuid(data, guid) : null);
+      assert.ok(path, 'a restored geometry record retains its room identity');
       session.transact(() => createEntity(session.doc, path, { ifcClass: type }));
       registerEntityPath(data, id, path);
     },
     mirrorAttributeEdit: (_model, id, name, value) => {
       const path = pathForEntity(data, id); assert.ok(path);
       session.transact(() => setAttribute(session.doc, path, name, value));
+    },
+    mirrorEntityRemove: (_model, id) => {
+      const path = pathForEntity(data, id);
+      if (path) session.transact(() => deleteEntity(session.doc, path));
+      // The production mirror retains the identity so undo can restore it.
     },
     mirrorPropertyEdit: (_model, id, pset, prop, value) => {
       const path = pathForEntity(data, id); assert.ok(path);
@@ -137,20 +142,21 @@ it('a peer receives a new SDK roof footprint definition with its body (#9356 rev
   } finally { session.dispose(); }
 });
 
-for (const failAt of [1, 3]) it(`roof edit property publication failure after ${failAt} real writes preserves local and peer state (#9356 review)`, async () => {
+for (const failAt of [1, 3]) it(`roof property publication failure after ${failAt} real writes keeps the committed edit successful (#9356 review)`, async t => {
   const { view, adapter, session } = await roofRoom();
   const roof = adapter.addRoof(MODEL, 42, { Position: [0,0,4], Width: 10, Depth: 8, Thickness: .25, EdgeSlopes: Array(4).fill(Math.PI / 6) });
-  const snapshot = () => {
-    const state = useViewerStore.getState();
-    return structuredClone({ records: view.getNewEntities(), journal: view.getMutations(), changes: view.getEffectiveChanges(),
-      next: view.peekNextExpressId(), undo: state.undoStacks, redo: state.redoStacks, tags: state.mutationBatchTags,
-      stash: state.removedNewEntities, dirty: state.dirtyModels, version: state.mutationVersion });
+  const body = () => {
+    const created = view.getNewEntities().find(entity => entity.expressId === roof.expressId)?.attributes ?? [];
+    const changes = view.getPositionalMutationsForEntity(roof.expressId);
+    const attribute = (index: number) => changes?.has(index) ? changes.get(index) : created[index];
+    return { shape: attribute(6), type: attribute(8) };
   };
-  const before = snapshot(), peerBefore = session.snapshot().data;
+  const hip = structuredClone(body()), depth = useViewerStore.getState().undoStacks.get(MODEL)?.length ?? 0;
+  const records = () => structuredClone(view.getNewEntities()).sort((a, b) => a.expressId - b.expressId);
+  const beforeRecords = records();
   const editRoof = adapter.editRoof;
   assert.ok(editRoof, 'the viewer implements roof edits');
-  const observations: unknown[] = [];
-  session.doc.on('afterTransaction', () => observations.push(session.snapshot().data));
+  const warnings = t.mock.method(console, 'warn', () => {});
   const original = useViewerStore.getState().mirrorPropertyEdit;
   let writes = 0;
   useViewerStore.setState({ mirrorPropertyEdit: (...args) => {
@@ -158,10 +164,20 @@ for (const failAt of [1, 3]) it(`roof edit property publication failure after ${
     if (++writes === failAt) throw new Error('Injected roof property publication failure');
   } });
   try {
-    assert.throws(() => editRoof(roof, { Edge: { Index: 1, Slope: 0 }, Overhang: .5 }), /Injected roof property publication failure/);
-    assert.deepEqual(snapshot(), before, 'a refused edit leaves graph, allocator and history untouched');
-    assert.deepEqual(session.snapshot().data, peerBefore);
-    assert.ok(observations.length > 0, 'real publication was attempted');
-    assert.ok(observations.every(graph => JSON.stringify(graph) === JSON.stringify(peerBefore)), 'no peer observer sees partial roof metadata');
+    let edited: ReturnType<typeof editRoof> | undefined;
+    assert.doesNotThrow(() => { edited = editRoof(roof, { EdgeSlopes: [Math.PI / 6, 0, Math.PI / 6, 0], Overhang: .5 }); });
+    assert.deepEqual(edited, roof, 'the caller receives success and can continue remeshing');
+    assert.equal(writes, failAt, 'real room writes reached the injected failure');
+    assert.equal(body().type, '.GABLE_ROOF.');
+    assert.notEqual(body().shape, hip.shape, 'the applied roof geometry remains committed');
+    const state = useViewerStore.getState(), edits = (state.undoStacks.get(MODEL) ?? []).slice(depth);
+    assert.ok(edits.length > 0);
+    const tags = edits.map(mutation => state.mutationBatchTags.get(mutation.id));
+    assert.ok(tags.every(tag => typeof tag === 'string' && tag.length > 0));
+    assert.equal(new Set(tags).size, 1, 'the successful edit remains one undo step');
+    assert.ok(warnings.mock.calls.some(call => call.arguments.some(value => value instanceof Error && /Injected roof property publication failure/.test(value.message))), 'the sharing failure is reported');
+    useViewerStore.getState().undo(MODEL);
+    assert.deepEqual(body(), hip, 'one undo restores the complete previous roof');
+    assert.deepEqual(records(), beforeRecords, 'undo restores every previous plane record, not just its shape reference');
   } finally { useViewerStore.setState({ mirrorPropertyEdit: original }); session.dispose(); }
 });
