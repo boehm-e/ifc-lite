@@ -119,11 +119,11 @@ export function CommandPalette({ open, onOpenChange, surfaceContext, initialQuer
   const extensionHost = useOptionalExtensionHost();
   const paletteLauncher = useRef<HTMLElement | null>(null);
   const closeFocusAction = useRef<(() => boolean) | null>(null);
-  const currentExtensionHost = useRef(extensionHost);
+  const currentExtensionHost = useMemo(() => ({ current: extensionHost }), [extensionHost]);
   useLayoutEffect(() => {
     currentExtensionHost.current = extensionHost;
     return () => { currentExtensionHost.current = null; };
-  }, [extensionHost]);
+  }, [currentExtensionHost, extensionHost]);
 
   useEffect(() => {
     if (open) {
@@ -170,7 +170,7 @@ export function CommandPalette({ open, onOpenChange, surfaceContext, initialQuer
     activateBottomPanel,
     runExport,
     extensionExporters,
-  }), ...dockDestinations.commands], [open, dockDestinations.commands, execute, recentFiles, extensionCommands, extensionHost, canEditInSession, cesiumAvailable, runExport, extensionExporters, prerequisites, copyClipboard, fileHost, gpuStatus, errorReportDestination, retainedReportHost, splitWidth, placementGeoref, surfaceContext, toolHosts, inlineSearchHost, locale, revision]);
+  }), ...dockDestinations.commands], [open, dockDestinations.commands, execute, recentFiles, extensionCommands, extensionHost, currentExtensionHost, canEditInSession, cesiumAvailable, runExport, extensionExporters, prerequisites, copyClipboard, fileHost, gpuStatus, errorReportDestination, retainedReportHost, splitWidth, placementGeoref, surfaceContext, toolHosts, inlineSearchHost, locale, revision]);
   // ── Search: score, filter, sort ──
   // When searching, results are FLAT sorted by relevance — no category grouping.
   // When browsing (no query), results are grouped by category.
