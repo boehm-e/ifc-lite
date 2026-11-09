@@ -16,7 +16,7 @@ import { useViewerStore } from '@/store';
 import { Toaster } from '@/components/ui/toast';
 import { setLocale } from '@/i18n';
 import type { Command } from '@/components/viewer/commandPaletteSearch';
-import { PaletteCommandTestHost } from '@/components/viewer/palette-extension-command.test-support';
+import { PaletteCommandTestHost } from '@/components/viewer/__fixtures__/palette-extension-command';
 import { manifestToContributions } from '../../../../../packages/extensions/src/host/loader';
 import { useExtensionDockDestinations } from './useExtensionDockDestinations';
 
