@@ -10,7 +10,8 @@
  * exited: an orchestrator's follow-up SIGKILL then lost the room's final
  * compaction and any debounced claim/revocation write. This spawns the real
  * process, keeps a real y-websocket peer attached, and requires a clean,
- * prompt exit with the room compacted and a just-made claim on disk.
+ * prompt exit with the room compacted, and a claim made just before the
+ * signal still honoured by a restarted server over the same data dir.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -32,15 +33,14 @@ const tsx = path.join(repoRoot, 'node_modules', '.bin', 'tsx');
 const ROOM = 'sigterm-room';
 const LATE_CLAIM = 'claimed-just-before-sigterm';
 
-let child: ChildProcess | null = null;
+const children: ChildProcess[] = [];
 let provider: WebsocketProvider | null = null;
 let dataDir = '';
 
 afterEach(() => {
   provider?.destroy();
   provider = null;
-  child?.kill('SIGKILL');
-  child = null;
+  for (const c of children.splice(0)) c.kill('SIGKILL');
   if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
@@ -61,43 +61,77 @@ async function until(cond: () => boolean, ms: number, what: string): Promise<voi
   }
 }
 
-async function mint(base: string, roomId: string): Promise<string> {
-  const res = await fetch(`${base}/collab/token`, {
+/** Unauthenticated mint: a fresh room's first caller becomes its admin (200);
+ *  a room already claimed refuses it (403). */
+function mintRequest(base: string, roomId: string): Promise<Response> {
+  return fetch(`${base}/collab/token`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ roomId, role: 'admin' }),
   });
+}
+
+async function mint(base: string, roomId: string): Promise<string> {
+  const res = await mintRequest(base, roomId);
   expect(res.status).toBe(200);
   return ((await res.json()) as { token: string }).token;
 }
 
-describe('entrypoint SIGTERM with a live peer (PR #9486)', () => {
-  it('PR #9486: exits 0 promptly, compacts the room and flushes the latest claim', async () => {
-    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'collab-sigterm-'));
-    // Hermetic: no ambient COLLAB_* setting may change what this asserts.
-    const env: NodeJS.ProcessEnv = Object.fromEntries(
-      Object.entries(process.env).filter(([k]) => !k.startsWith('COLLAB_')),
-    );
-    child = spawn(tsx, [path.join(pkgRoot, 'src', 'bin.ts')], {
-      env: {
-        ...env,
-        COLLAB_HOST: '127.0.0.1',
-        COLLAB_PORT: '0',
-        COLLAB_DATA_DIR: dataDir,
-        COLLAB_TOKEN_SECRET: 'test-only-secret-'.padEnd(48, 'x'),
-        COLLAB_BLOB_GC: '0',
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const proc = child;
-    let output = '';
-    proc.stdout?.on('data', (d) => (output += String(d)));
-    proc.stderr?.on('data', (d) => (output += String(d)));
-    const exited = new Promise<number | null>((resolve) => proc.once('exit', (code) => resolve(code)));
+interface Entrypoint {
+  proc: ChildProcess;
+  port: number;
+  base: string;
+  output: () => string;
+  /** Exit code, or 'hung' if the process is still running after `ms`. */
+  exitWithin: (ms: number) => Promise<number | null | 'hung'>;
+}
 
-    await until(() => /listening at ws:\/\/[^:]+:\d+/.test(output), 20_000, `startup:\n${output}`);
-    const port = Number(/listening at ws:\/\/[^:]+:(\d+)/.exec(output)?.[1]);
-    const base = `http://127.0.0.1:${port}`;
+/** Spawn the shipped entrypoint over `dir` with access control on. */
+async function startEntrypoint(dir: string): Promise<Entrypoint> {
+  // Hermetic: no ambient COLLAB_* setting may change what this asserts.
+  const env: NodeJS.ProcessEnv = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => !k.startsWith('COLLAB_')),
+  );
+  const proc = spawn(tsx, [path.join(pkgRoot, 'src', 'bin.ts')], {
+    env: {
+      ...env,
+      COLLAB_HOST: '127.0.0.1',
+      COLLAB_PORT: '0',
+      COLLAB_DATA_DIR: dir,
+      COLLAB_TOKEN_SECRET: 'test-only-secret-'.padEnd(48, 'x'),
+      COLLAB_BLOB_GC: '0',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  children.push(proc);
+  let output = '';
+  proc.stdout?.on('data', (d) => (output += String(d)));
+  proc.stderr?.on('data', (d) => (output += String(d)));
+  const exited = new Promise<number | null>((resolve) => proc.once('exit', (code) => resolve(code)));
+  await until(() => /listening at ws:\/\/[^:]+:\d+/.test(output), 20_000, `startup:\n${output}`);
+  const port = Number(/listening at ws:\/\/[^:]+:(\d+)/.exec(output)?.[1]);
+  return {
+    proc,
+    port,
+    base: `http://127.0.0.1:${port}`,
+    output: () => output,
+    exitWithin: async (ms) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      return Promise.race([
+        exited,
+        new Promise<'hung'>((resolve) => {
+          timer = setTimeout(() => resolve('hung'), ms);
+        }),
+      ]).finally(() => clearTimeout(timer));
+    },
+  };
+}
+
+describe('entrypoint SIGTERM with a live peer (PR #9486)', () => {
+  it('PR #9486: exits 0 promptly, compacts the room, and the latest claim survives a restart', async () => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'collab-sigterm-'));
+    const first = await startEntrypoint(dataDir);
+    const { port, base } = first;
 
     const doc = new Y.Doc();
     provider = new WebsocketProvider(`ws://127.0.0.1:${port}`, ROOM, doc, {
@@ -121,16 +155,10 @@ describe('entrypoint SIGTERM with a live peer (PR #9486)', () => {
     // race it.
     await mint(base, LATE_CLAIM);
     expect(prov.wsconnected).toBe(true);
-    proc.kill('SIGTERM');
+    first.proc.kill('SIGTERM');
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const code = await Promise.race([
-      exited,
-      new Promise<'hung'>((resolve) => {
-        timer = setTimeout(() => resolve('hung'), 10_000);
-      }),
-    ]).finally(() => clearTimeout(timer));
-    expect(code, `entrypoint did not exit cleanly after SIGTERM.\nOutput:\n${output.slice(-1500)}`).toBe(0);
+    const code = await first.exitWithin(10_000);
+    expect(code, `entrypoint did not exit cleanly after SIGTERM.\nOutput:\n${first.output().slice(-1500)}`).toBe(0);
 
     expect(frameCount(logFile)).toBe(1);
     const reloaded = new Y.Doc();
@@ -139,7 +167,14 @@ describe('entrypoint SIGTERM with a live peer (PR #9486)', () => {
     if (saved) Y.applyUpdate(reloaded, saved);
     expect(reloaded.getMap('m').toJSON()).toEqual({ a: 1, b: 2 });
 
-    const state = fs.readFileSync(path.join(dataDir, 'access-control.json'), 'utf8');
-    expect(state).toContain(LATE_CLAIM);
+    // The late claim is durable: a restarted server over the same data dir
+    // still treats that room as claimed and refuses a second fresh-room
+    // admin mint. The control room proves the restart grants unclaimed rooms,
+    // so the refusal is the claim and not a broken mint route.
+    const second = await startEntrypoint(dataDir);
+    expect((await mintRequest(second.base, 'never-claimed-control')).status).toBe(200);
+    expect((await mintRequest(second.base, LATE_CLAIM)).status).toBe(403);
+    second.proc.kill('SIGTERM');
+    expect(await second.exitWithin(10_000)).toBe(0);
   }, 45_000);
 });
