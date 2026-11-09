@@ -10,7 +10,7 @@ import { cleanup, render } from '@/test/render';
 import { fixtureModel, fixtureModels } from '@/test/store-fixture';
 import { useViewerStore } from '@/store';
 import { ExtensionHostContext } from '@/sdk/ExtensionHostProvider';
-import { PaletteCommandTestHost } from '@/components/viewer/palette-extension-command.test-support';
+import { PaletteCommandTestHost } from '@/components/viewer/__fixtures__/palette-extension-command';
 import { buildExportCommands } from '@/components/viewer/commandPaletteExports';
 import type { ExporterOutput } from '@/services/extensions/host-exporters';
 import { setLocale } from '@/i18n';
