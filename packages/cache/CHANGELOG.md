@@ -1,5 +1,15 @@
 # @ifc-lite/cache
 
+## 3.7.5
+
+### Patch Changes
+
+- [#8896](https://github.com/LTplus-AG/ifc-lite/pull/8896) [`aca42e7`](https://github.com/LTplus-AG/ifc-lite/commit/aca42e7780691e2b6325e77ada6736233a739b1e) Thanks [@louistrue](https://github.com/louistrue)! - Correct colour metadata documentation: apparent colour uses SurfaceColour and numeric diffuse factors; shadingColor carries a distinct authored RGB DiffuseColour. Runtime processing and cache encoding are unchanged.
+
+- [#9311](https://github.com/LTplus-AG/ifc-lite/pull/9311) [`32beee3`](https://github.com/LTplus-AG/ifc-lite/commit/32beee3664f839e5a629d0c1428596cffe1f2baa) Thanks [@louistrue](https://github.com/louistrue)! - `FORMAT_VERSION` moves 25 → 26, so a model cached before the relationship reader fix ([#9192](https://github.com/LTplus-AG/ifc-lite/issues/9192)) re-parses once. The bytes are unchanged, but a v25 entry may hold a relationship graph with a misread edge: `IFCRELDEFINESBYTYPE(…,(([#10](https://github.com/LTplus-AG/ifc-lite/issues/10)),[#14](https://github.com/LTplus-AG/ifc-lite/issues/14)),[#40](https://github.com/LTplus-AG/ifc-lite/issues/40))` was stored as "[#14](https://github.com/LTplus-AG/ifc-lite/issues/14) types [#10](https://github.com/LTplus-AG/ifc-lite/issues/10)". The parser now records no edges for such a record, and the type-quantities read no longer checks edges for it, so an old graph would be trusted as it stands. The viewer's cache key carries `FORMAT_VERSION`, so v25 entries miss and are rebuilt.
+- Updated dependencies [[`aca42e7`](https://github.com/LTplus-AG/ifc-lite/commit/aca42e7780691e2b6325e77ada6736233a739b1e), [`0d85a69`](https://github.com/LTplus-AG/ifc-lite/commit/0d85a693a5245da8f05a7e257fa44de94158f2c5), [`019d9b2`](https://github.com/LTplus-AG/ifc-lite/commit/019d9b2e398d0172c44f07a391918ae26708b1cf)]:
+  - @ifc-lite/geometry@8.2.0
+
 ## 3.7.4
 
 ### Patch Changes

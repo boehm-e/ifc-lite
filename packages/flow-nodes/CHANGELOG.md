@@ -1,5 +1,18 @@
 # @ifc-lite/flow-nodes
 
+## 0.12.3
+
+### Patch Changes
+
+- [#9404](https://github.com/LTplus-AG/ifc-lite/pull/9404) [`9248397`](https://github.com/LTplus-AG/ifc-lite/commit/9248397d96cf61a30142c3c0634a29f8c96cc065) Thanks [@louistrue](https://github.com/louistrue)! - Allow durable native BCF outboxes below symlinked ancestors such as macOS temporary directories while continuing to refuse symlinked namespace directories and contents.
+- Updated dependencies [[`b64317e`](https://github.com/LTplus-AG/ifc-lite/commit/b64317e8f60788b1c1b2b103a9ee279e41adfca7), [`63a0246`](https://github.com/LTplus-AG/ifc-lite/commit/63a0246ffaebf32c0a5f26a158f0214a87c3b5bc), [`fc03027`](https://github.com/LTplus-AG/ifc-lite/commit/fc0302759de14482ad4cfa1a4c6d68666d296b49), [`23c730d`](https://github.com/LTplus-AG/ifc-lite/commit/23c730d90bc545dc9c5bfe083bceaf63d56eafe7), [`d9bf99e`](https://github.com/LTplus-AG/ifc-lite/commit/d9bf99efb34c77cf9f2dab2c1d42d91dc62f1a85), [`22777ff`](https://github.com/LTplus-AG/ifc-lite/commit/22777ff1da1b15770b42f890d0e1abb587e5a62d), [`5558939`](https://github.com/LTplus-AG/ifc-lite/commit/55589392fb1f67b89f79283996668eebcb867bb3), [`646946f`](https://github.com/LTplus-AG/ifc-lite/commit/646946f3c1594bf126c29ee2c59d24759304daf5), [`d8fbc55`](https://github.com/LTplus-AG/ifc-lite/commit/d8fbc550f6d8030ba61663d058fe02063291801a), [`99e0b87`](https://github.com/LTplus-AG/ifc-lite/commit/99e0b874ac286aa0c9b4f9a27aa2adea32e6465c), [`baf4bdd`](https://github.com/LTplus-AG/ifc-lite/commit/baf4bdd632727134c1b694bdee8f9e8d2e3b0d2f), [`e885a5e`](https://github.com/LTplus-AG/ifc-lite/commit/e885a5e05e4f72048077c0f47245bd8b02627c26), [`a6654c0`](https://github.com/LTplus-AG/ifc-lite/commit/a6654c05850e2a46a12de659aa2b4c581b0d88f7), [`a326e91`](https://github.com/LTplus-AG/ifc-lite/commit/a326e919aeaa416eeeaca15f698eb8117b923a4f)]:
+  - @ifc-lite/export@4.14.0
+  - @ifc-lite/mutations@3.3.0
+  - @ifc-lite/sdk@9.7.0
+  - @ifc-lite/sandbox@2.13.0
+  - @ifc-lite/ids@3.4.5
+  - @ifc-lite/ids-authoring@0.3.5
+
 ## 0.12.2
 
 ### Patch Changes

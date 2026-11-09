@@ -1,5 +1,16 @@
 # @ifc-lite/drawing-2d
 
+## 5.1.0
+
+### Minor Changes
+
+- [#9464](https://github.com/LTplus-AG/ifc-lite/pull/9464) [`8873f74`](https://github.com/LTplus-AG/ifc-lite/commit/8873f74607966a9b6be451ac8c7bc7f711b092d4) Thanks [@louistrue](https://github.com/louistrue)! - Section cut polygons now carry the `IfcMaterial` of the layer they cut (`DrawingPolygon.materialId`, from `MeshData.materialId`), so a consumer can hatch or fill a cut by material. Two layers of the same colour but different materials now reconstruct as separate polygons, each with its material, and get the opaque layer base like any multi-layer cut. `materialId` shares the express-id space with `entityId`, so in a federated session it resolves the same way.
+
+### Patch Changes
+
+- Updated dependencies [[`aca42e7`](https://github.com/LTplus-AG/ifc-lite/commit/aca42e7780691e2b6325e77ada6736233a739b1e), [`0d85a69`](https://github.com/LTplus-AG/ifc-lite/commit/0d85a693a5245da8f05a7e257fa44de94158f2c5), [`019d9b2`](https://github.com/LTplus-AG/ifc-lite/commit/019d9b2e398d0172c44f07a391918ae26708b1cf)]:
+  - @ifc-lite/geometry@8.2.0
+
 ## 5.0.0
 
 ### Major Changes

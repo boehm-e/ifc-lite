@@ -1,5 +1,23 @@
 # @ifc-lite/wasm
 
+## 12.3.0
+
+### Minor Changes
+
+- [#9027](https://github.com/LTplus-AG/ifc-lite/pull/9027) [`0d85a69`](https://github.com/LTplus-AG/ifc-lite/commit/0d85a693a5245da8f05a7e257fa44de94158f2c5) Thanks [@louistrue](https://github.com/louistrue)! - GLB export can name element nodes by `GlobalId` ([#9011](https://github.com/LTplus-AG/ifc-lite/issues/9011)). With the new opt-in option, each IFC element becomes one node directly under the scene, named by its `GlobalId`, with that element's mesh parts as its children. A window's frame and glass, or a layered wall, are then one named node instead of several unrelated siblings, so tools that identify objects by node name (as IfcConvert's `--use-element-guids` output allows) can map a picked or loaded object back to its element. Each element node carries a copy of the scene root's translation and site rotation, so every part lands exactly where it does without the option, and geometry, accessors, materials and the binary chunk are unchanged. An element without a usable `GlobalId` keeps its own node, unnamed.
+  
+  The option is off by default, and output without it is unchanged. Turn it on with `ifc-lite export model.ifc --format glb --name-by-global-id --out model.glb`, the new trailing `nameByGlobalId` parameter of `GeometryProcessor.exportGlb`, the new wasm method `exportGlbNamedByGlobalId` (same parameters as `exportGlb`, whose signature is unchanged), or `GltfOptions::with_name_by_global_id(true)` in Rust. It applies to the in-memory GLB, the bounded large-model GLB and the multi-buffer `.gltf` alike.
+  
+  The glTF guide's metadata example no longer shows a node `name`: before this option, exported nodes never carried one.
+
+- [#8876](https://github.com/LTplus-AG/ifc-lite/pull/8876) [`019d9b2`](https://github.com/LTplus-AG/ifc-lite/commit/019d9b2e398d0172c44f07a391918ae26708b1cf) Thanks [@louistrue](https://github.com/louistrue)! - Add opt-in skipVoids geometry generation for gross hosts, preserving authored booleans and filling meshes.
+
+### Patch Changes
+
+- [#9243](https://github.com/LTplus-AG/ifc-lite/pull/9243) [`d9bf99e`](https://github.com/LTplus-AG/ifc-lite/commit/d9bf99efb34c77cf9f2dab2c1d42d91dc62f1a85) Thanks [@louistrue](https://github.com/louistrue)! - An IFC2X3 export now validates where a placement places no product or several. IFC2X3 requires exactly one, IFC4 allows any number, and ifc-lite writes both cases: a column on a grid sits under a local placement below its `IfcGridPlacement`, and a blank model's site and building share one placement. On IFC2X3 export, a column with no heading and no offset in plan keeps its grid binding, folded into a single `IfcGridPlacement` that carries its height as the intersection's third offset. A column with a heading or an offset gets a plain `IfcLocalPlacement` in the grid's frame at the same position. A shared placement is copied for each further product. IFC4 and IFC4X3 exports are unchanged.
+
+- [#9186](https://github.com/LTplus-AG/ifc-lite/pull/9186) [`61ada75`](https://github.com/LTplus-AG/ifc-lite/commit/61ada754aaac4adfbacbfd541f63e9b99d34a1c3) Thanks [@Blogbotana](https://github.com/Blogbotana)! - Large mapped representations load again ([#9102](https://github.com/LTplus-AG/ifc-lite/issues/9102)). A product whose mapped `SurfaceModel` held 65,536 or more items, such as an `IfcFlowTerminal` with 89,023 `IfcShellBasedSurfaceModel` surfaces, lost all its geometry after 10.4 and was reported only as a dropped `IfcMappedItem`. The representation walk charged the first read of every `Items` list against its fixed work budget, so a single wide, acyclic list that 10.4 meshed completely went over the cap. Now a first read of a distinct `Items` list pays only for references that repeat an earlier one in the same list, such as `(#B,#B,…)`; its distinct items are bounded by the file itself and cost nothing. Every repeated read, the way a branching DAG fans out, still pays in full before anything is materialized, and every mapped-item attempt still pays as before, since each one expands a shared source. Cycles and pathological expansion remain bounded.
+
 ## 12.2.0
 
 ### Minor Changes
