@@ -1,0 +1,46 @@
+# Builds the IFC-Lite server binary that Mnemo deploys from this fork.
+# Ubuntu 22.04 keeps the glibc requirement (2.35) within Scalingo's stacks and
+# Debian bookworm. `--profile server-release` keeps the unwinding panic
+# strategy of upstream server releases.
+name: Mnemo server binary
+
+on:
+  push:
+    tags:
+      - "server-v*-mnemo.*"
+
+permissions:
+  contents: write
+
+jobs:
+  linux-x64:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: false
+          persist-credentials: false
+
+      - name: Install the pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Build
+        run: cargo build --locked --profile server-release --package ifc-lite-server
+
+      - name: Package
+        run: |
+          name="ifc-lite-server-${GITHUB_REF_NAME}-linux-x64"
+          mkdir -p dist
+          cp target/server-release/ifc-lite-server dist/ifc-lite-server
+          tar -C dist -czf "${name}.tar.gz" ifc-lite-server
+          sha256sum "${name}.tar.gz" > SHA256SUMS
+          echo "ARCHIVE=${name}.tar.gz" >> "$GITHUB_ENV"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$ARCHIVE" SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "IFC-Lite server ${GITHUB_REF_NAME#server-v} for Mnemo" \
+            --notes "IFC-Lite server built from ${GITHUB_SHA} for Mnemo. Sends the baked frame (mesh_coordinate_space, site_transform, building_transform) on the parquet stream complete event."
