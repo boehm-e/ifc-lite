@@ -313,7 +313,14 @@ pub async fn parse_parquet_stream(
                     }
                 });
 
-                ParquetStreamEvent::Complete { stats, metadata, symbolic_data }
+                ParquetStreamEvent::Complete {
+                    stats,
+                    metadata,
+                    mesh_coordinate_space,
+                    site_transform,
+                    building_transform,
+                    symbolic_data,
+                }
             }
             StreamEvent::Error { message } => {
                 ParquetStreamEvent::Error { message }

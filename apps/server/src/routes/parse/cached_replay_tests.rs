@@ -398,9 +398,25 @@ async fn issue_4064_cached_complete_preserves_georeferencing_bits() {
     });
     header.metadata.coordinate_info.origin_shift = [5_000_000.123456789, northing, -0.0];
     header.metadata.length_unit_scale = Some(0.001);
+    // A site-local bake must replay its frame: without it a client cannot
+    // restore the site rotation the bake removed.
+    let mut site = vec![0.0; 16];
+    site[0] = 0.6;
+    site[1] = 0.8;
+    site[4] = -0.8;
+    site[5] = 0.6;
+    site[10] = 1.0;
+    site[12] = 5_000_000.123456789;
+    site[13] = northing;
+    site[15] = 1.0;
+    header.mesh_coordinate_space = Some(ifc_lite_processing::MeshCoordinateSpace::SiteLocal);
+    header.site_transform = Some(site);
     let cold = serde_json::to_string(&ParquetStreamEvent::Complete {
         stats: header.stats.clone(),
         metadata: header.metadata.clone(),
+        mesh_coordinate_space: header.mesh_coordinate_space,
+        site_transform: header.site_transform.clone(),
+        building_transform: header.building_transform.clone(),
         symbolic_data: SymbolicData::default().into(),
     }).unwrap();
     let triangle = crate::types::MeshData::new(
