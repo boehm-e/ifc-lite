@@ -9,7 +9,7 @@
 //! whose whole contract is that a hit is indistinguishable from a miss.
 
 use crate::types::{ModelMetadata, ProcessingStats};
-use ifc_lite_processing::SymbolicDataWithProvenance;
+use ifc_lite_processing::{MeshCoordinateSpace, SymbolicDataWithProvenance};
 use serde::Serialize;
 
 /// SSE event types for Parquet streaming.
@@ -51,6 +51,18 @@ pub enum ParquetStreamEvent {
     Complete {
         stats: ProcessingStats,
         metadata: ModelMetadata,
+        /// The frame the batches' vertices were baked in, as on the
+        /// `X-IFC-Metadata` header of `POST /api/v1/parse/parquet`. Without it
+        /// a client cannot undo a `site_local` bake, whose site rotation is
+        /// otherwise lost: `origin_shift` carries only the translation.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        mesh_coordinate_space: Option<MeshCoordinateSpace>,
+        /// `IfcSite` ObjectPlacement, column-major 4x4, metres.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        site_transform: Option<Vec<f64>>,
+        /// `IfcBuilding` ObjectPlacement, column-major 4x4, metres.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        building_transform: Option<Vec<f64>>,
         /// 2D symbol data extracted from `IfcAnnotation` and `IfcGrid`
         /// entities — parity with `POST /api/v1/parse` (issue #900).
         #[serde(default, skip_serializing_if = "SymbolicDataWithProvenance::is_empty")]

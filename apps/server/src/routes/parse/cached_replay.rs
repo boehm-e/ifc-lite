@@ -337,6 +337,9 @@ async fn replay_entries(
     events.push(sse(&ParquetStreamEvent::Complete {
         stats: metadata_header.stats,
         metadata: metadata_header.metadata,
+        mesh_coordinate_space: metadata_header.mesh_coordinate_space,
+        site_transform: metadata_header.site_transform,
+        building_transform: metadata_header.building_transform,
         symbolic_data,
     }));
 
