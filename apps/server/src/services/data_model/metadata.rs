@@ -51,16 +51,18 @@ fn enum_at(entity: &DecodedEntity, idx: i8) -> Option<String> {
         .map(|s| s.to_string())
 }
 
-/// Extract entity metadata for all entities.
+/// Extract entity metadata for the entities `keep` accepts, in file order.
 pub(super) fn extract_entity_metadata(
     jobs: &[EntityJob],
-    content: &Arc<Vec<u8>>,
+    content: &[u8],
     entity_index: &Arc<ifc_lite_core::EntityIndex>,
+    keep: impl Fn(&EntityJob) -> bool + Sync,
 ) -> Vec<EntityMetadata> {
     jobs.par_iter()
+        .filter(|job| keep(job))
         .filter_map(|job| {
             let mut local_decoder =
-                EntityDecoder::with_arc_index(content.as_slice(), entity_index.clone());
+                EntityDecoder::with_arc_index(content, entity_index.clone());
             let entity = local_decoder.decode_at(job.start, job.end).ok()?;
             let has_geometry = ifc_lite_core::has_geometry_by_name(&job.type_name);
 

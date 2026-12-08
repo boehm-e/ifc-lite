@@ -200,3 +200,19 @@ fn issue_6034_rooted_resolves_every_relation_on_a_real_model() {
         full.entities.len()
     );
 }
+
+/// Selecting the rooted rows while extracting gives the table that filtering
+/// the full one gives: same rows, same order, same content, and the same
+/// other tables.
+#[test]
+fn rooted_extraction_matches_the_filtered_full_table() {
+    let mut filtered = extract_data_model(MIXED_IFC);
+    DataModelEntities::Rooted.apply(&mut filtered);
+    let mut selected =
+        super::super::extract_data_model_for(MIXED_IFC, DataModelEntities::Rooted);
+    DataModelEntities::Rooted.apply(&mut selected);
+
+    let described = |model: &DataModel| format!("{model:?}");
+    assert!(selected.entities.iter().any(|e| e.type_name.eq_ignore_ascii_case("IFCMATERIAL")));
+    assert_eq!(described(&selected), described(&filtered));
+}

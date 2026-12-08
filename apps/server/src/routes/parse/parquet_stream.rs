@@ -13,7 +13,7 @@ use super::stream_event::ParquetStreamEvent;
 use super::stream_progress::{cache_stream_progress, StreamProgressRecorder};
 use super::{cache_symbolic_data_off_runtime, extract_file, ParseQuery};
 use crate::error::ApiError;
-use crate::services::{extract_data_model, process_streaming, serialize_data_model_to_parquet};
+use crate::services::{extract_data_model_for, process_streaming, serialize_data_model_to_parquet};
 use crate::types::StreamEvent;
 use crate::AppState;
 use axum::{
@@ -141,13 +141,19 @@ pub async fn parse_parquet_stream(
     // Arc<Mutex<Vec<MeshData>>> accumulator that held a FULL second copy of
     // the model's geometry until Complete. `None` after a writer error (the
     // cache fill is skipped; the client stream is unaffected).
+    // Without `stream_geometry_cache` the slot starts empty: the caller keeps
+    // the stream, and the blob would only hold the model in memory until the end.
     let cache_writer: Arc<Mutex<Option<StreamingParquetCacheWriter>>> =
-        Arc::new(Mutex::new(match StreamingParquetCacheWriter::new(layout) {
-            Ok(w) => Some(w),
-            Err(e) => {
-                tracing::error!(error = %e, "Failed to create streaming cache writer");
-                None
+        Arc::new(Mutex::new(if state.config.stream_geometry_cache {
+            match StreamingParquetCacheWriter::new(layout) {
+                Ok(w) => Some(w),
+                Err(e) => {
+                    tracing::error!(error = %e, "Failed to create streaming cache writer");
+                    None
+                }
             }
+        } else {
+            None
         }));
     let cache_writer_for_stream = cache_writer.clone();
     // Cross-batch streams only: the whole-stream offsets and the shapes
@@ -369,7 +375,10 @@ pub async fn parse_parquet_stream(
         };
         // Run data model extraction in blocking task
         let dm_result =
-            tokio::task::spawn_blocking(move || extract_data_model(&content_for_cache)).await;
+            tokio::task::spawn_blocking(move || {
+                extract_data_model_for(&content_for_cache, data_model_entities)
+            })
+            .await;
 
         if let Ok(mut data_model) = dm_result {
             // Serialize and cache

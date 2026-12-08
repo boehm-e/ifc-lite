@@ -33,10 +33,25 @@ use properties::extract_properties;
 use quantities::extract_quantities;
 use relationships::extract_relationships;
 use spatial::build_spatial_hierarchy;
+use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
 /// Extract complete data model from IFC content.
 pub fn extract_data_model<T>(content: &T) -> DataModel
+where
+    T: AsRef<[u8]> + ?Sized,
+{
+    extract_data_model_for(content, DataModelEntities::All)
+}
+
+/// Extract the data model whose entities table `entities` selects.
+///
+/// [`DataModelEntities::Rooted`] never describes the rows it would drop: on a
+/// large model those are five rows in six, and describing them first holds
+/// several gigabytes that [`DataModelEntities::apply`] frees straight away.
+/// The result still goes through `apply`, which leaves it as it would have
+/// left the full table.
+pub fn extract_data_model_for<T>(content: &T, selection: DataModelEntities) -> DataModel
 where
     T: AsRef<[u8]> + ?Sized,
 {
@@ -132,19 +147,34 @@ where
         );
     }
 
+    // Rows a rooted-only table can keep on their type alone. Types are few
+    // and rows are many, so the registry is asked once per type.
+    let rooted_only = selection == DataModelEntities::Rooted;
+    let mut candidate_types: FxHashMap<&str, bool> = FxHashMap::default();
+    if rooted_only {
+        for job in &all_entities {
+            if !candidate_types.contains_key(job.type_name.as_str()) {
+                candidate_types.insert(&job.type_name, rooted::may_be_rooted(&job.type_name));
+            }
+        }
+    }
+    let is_candidate = |job: &EntityJob| {
+        !rooted_only || candidate_types.get(job.type_name.as_str()).copied().unwrap_or(true)
+    };
+
     // Parallel extraction using rayon::join
-    let content_arc = Arc::new(content.to_vec());
+    let content_arc = content;
     let (entities, ((property_sets, quantity_sets), relationships)) = rayon::join(
-        || extract_entity_metadata(&all_entities, &content_arc, &entity_index),
+        || extract_entity_metadata(&all_entities, content_arc, &entity_index, is_candidate),
         || {
             rayon::join(
                 || {
                     rayon::join(
-                        || extract_properties(&all_entities, &content_arc, &entity_index),
-                        || extract_quantities(&all_entities, &content_arc, &entity_index),
+                        || extract_properties(&all_entities, content_arc, &entity_index),
+                        || extract_quantities(&all_entities, content_arc, &entity_index),
                     )
                 },
-                || extract_relationships(&all_entities, &content_arc, &entity_index),
+                || extract_relationships(&all_entities, content_arc, &entity_index),
             )
         },
     );
@@ -177,18 +207,18 @@ where
     let ((classifications, materials), documents) = rayon::join(
         || {
             rayon::join(
-                || extract_classifications(&all_entities, &content_arc, &entity_index),
+                || extract_classifications(&all_entities, content_arc, &entity_index),
                 || {
                     extract_materials(
                         &all_entities,
-                        &content_arc,
+                        content_arc,
                         &entity_index,
                         &material_units,
                     )
                 },
             )
         },
-        || extract_documents(&all_entities, &content_arc, &entity_index),
+        || extract_documents(&all_entities, content_arc, &entity_index),
     );
 
     // Build spatial hierarchy (depends on relationships and entities)
@@ -214,7 +244,7 @@ where
         "Data model extraction complete"
     );
 
-    DataModel {
+    let mut data_model = DataModel {
         entities,
         property_sets,
         quantity_sets,
@@ -223,7 +253,38 @@ where
         materials,
         documents,
         spatial_hierarchy,
+    };
+    if rooted_only {
+        add_referenced_entities(&mut data_model, &all_entities, content, &entity_index, is_candidate);
     }
+    data_model
+}
+
+/// Describe the rows a rooted-only table keeps because another table points
+/// at them, and put them back at their place in the file order.
+fn add_referenced_entities(
+    data_model: &mut DataModel,
+    jobs: &[EntityJob],
+    content: &[u8],
+    entity_index: &Arc<ifc_lite_core::EntityIndex>,
+    is_candidate: impl Fn(&EntityJob) -> bool + Sync,
+) {
+    let referenced = rooted::referenced_ids(data_model);
+    let is_referenced = |job: &EntityJob| !is_candidate(job) && referenced.contains(&job.id);
+    let extra = extract_entity_metadata(jobs, content, entity_index, is_referenced);
+    if extra.is_empty() {
+        return;
+    }
+    let mut described = std::mem::take(&mut data_model.entities).into_iter().peekable();
+    let mut extra = extra.into_iter().peekable();
+    let mut merged = Vec::with_capacity(described.len() + extra.len());
+    for job in jobs {
+        let source = if is_referenced(job) { &mut extra } else { &mut described };
+        if source.peek().is_some_and(|row| row.entity_id == job.id) {
+            merged.extend(source.next());
+        }
+    }
+    data_model.entities = merged;
 }
 
 /// Read an `IfcLogical` / `IfcBoolean` attribute as a tri-state `Option<bool>`

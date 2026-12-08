@@ -110,18 +110,26 @@ pub(crate) fn retain_rooted_entities(data_model: &mut DataModel) {
         .retain(|_| keep.next().unwrap_or(true));
 }
 
+/// Whether a row of `type_name` can be rooted without looking at the instance:
+/// its type declares a GlobalId, or the registry does not know the type and
+/// the metadata fallback may still read one. Every other row is kept by
+/// [`retain_rooted_entities`] only when another table references its id.
+pub(super) fn may_be_rooted(type_name: &str) -> bool {
+    root_attr_indices(&type_name.to_ascii_uppercase()).is_none_or(|idx| idx.global_id >= 0)
+}
+
 /// Whether the schema registry lists `type_name` as declaring a GlobalId,
 /// i.e. as an `IfcRoot` subtype. A type the registry does not know answers
 /// `false`: for those the extracted `global_id` (read at the `IfcRoot`
 /// position by the metadata fallback) is the only evidence there is.
-fn declares_global_id(type_name: &str) -> bool {
+pub(super) fn declares_global_id(type_name: &str) -> bool {
     root_attr_indices(&type_name.to_ascii_uppercase()).is_some_and(|idx| idx.global_id >= 0)
 }
 
 /// Every entity id another table of `data_model` points at. `0` is the
 /// tables' "none" (a root spatial node's parent, a synthetic relationship's
 /// `rel_id`), never an instance, so it is skipped.
-fn referenced_ids(data_model: &DataModel) -> FxHashSet<u32> {
+pub(super) fn referenced_ids(data_model: &DataModel) -> FxHashSet<u32> {
     let mut ids = FxHashSet::default();
     let mut add = |id: u32| {
         if id != 0 {
