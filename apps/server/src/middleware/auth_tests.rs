@@ -35,6 +35,7 @@ fn config_with_token(token: Option<&str>) -> Arc<Config> {
         admission_queue_depth: 2,
         admission_queue_timeout_secs: 5,
         mem_shed_pct: 85,
+        stream_geometry_cache: true,
         metrics_enabled: false,
         api_token: token.map(str::to_string),
     })

@@ -50,6 +50,11 @@ pub struct Config {
     /// RSS high-water percentage of the memory budget above which new parse
     /// jobs are shed (`IFC_MEM_SHED_PCT`, default 85).
     pub mem_shed_pct: u8,
+    /// Keep the streamed geometry for a later replay
+    /// (`IFC_STREAM_GEOMETRY_CACHE`, default true). The cache blob is built in
+    /// memory until the stream ends: a caller that stores the stream itself
+    /// turns it off to keep that memory for the parse.
+    pub stream_geometry_cache: bool,
     /// Expose `GET /api/v1/metrics` (`IFC_METRICS_ENABLED`, default false).
     /// Protected by the bearer token when one is configured.
     pub metrics_enabled: bool,
@@ -82,6 +87,7 @@ impl std::fmt::Debug for Config {
             .field("admission_queue_depth", &self.admission_queue_depth)
             .field("admission_queue_timeout_secs", &self.admission_queue_timeout_secs)
             .field("mem_shed_pct", &self.mem_shed_pct)
+            .field("stream_geometry_cache", &self.stream_geometry_cache)
             .field("metrics_enabled", &self.metrics_enabled)
             // Redacted: never print the bearer token.
             .field("api_token", &self.api_token.as_ref().map(|_| "<redacted>"))
@@ -166,6 +172,9 @@ impl Config {
                 .and_then(|v| v.parse::<u8>().ok())
                 .unwrap_or(85)
                 .min(100),
+            stream_geometry_cache: get("IFC_STREAM_GEOMETRY_CACHE")
+                .map(|v| !(v == "0" || v.eq_ignore_ascii_case("false") || v.eq_ignore_ascii_case("off")))
+                .unwrap_or(true),
             metrics_enabled: get("IFC_METRICS_ENABLED")
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(false),
