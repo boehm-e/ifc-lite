@@ -24,7 +24,8 @@
 
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
-use i_overlay::float::single::SingleFloatOverlay;
+use i_overlay::core::solver::Solver;
+use i_overlay::float::overlay::FloatOverlay;
 
 /// Section axis perpendicular to the cut plane (geometric, WebGL Y-up).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -226,7 +227,20 @@ pub fn mesh_outline_2d(
     let shapes: Vec<Vec<Vec<[f64; 2]>>> = if clip.is_empty() {
         vec![subject.clone()]
     } else {
-        subject.overlay(&clip, OverlayRule::Union, FillRule::NonZero)
+        // Bound list solving to moderate arrangements. AUTO protects large
+        // disconnected inputs from the list solver's quadratic behavior.
+        let solver = if subject.len() + clip.len() <= 4096 {
+            Solver::LIST
+        } else {
+            Solver::AUTO
+        };
+        FloatOverlay::<[f64; 2], i64>::from_subj_and_clip_custom(
+            &subject,
+            &clip,
+            Default::default(),
+            solver,
+        )
+        .overlay(OverlayRule::Union, FillRule::NonZero)
     };
 
     let mut contours: Vec<Vec<[f32; 2]>> = Vec::new();
